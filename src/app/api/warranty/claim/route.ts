@@ -4,6 +4,7 @@ import { getBuyerAccessFromRequest } from '@/lib/auth';
 import { consumePublicRateLimit, readJsonBody } from '@/lib/publicApiSecurity';
 import { supabaseAdmin as supabase } from '@/lib/supabase';
 import { sendTelegramNotification } from '@/lib/telegram';
+import { resolveAssignmentCredentials } from '@/lib/assignmentCredentials';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const ISSUE_TYPES = new Set(['password_changed', 'suspended', 'expired_early', 'other']);
@@ -90,7 +91,7 @@ export async function POST(request: NextRequest) {
     // an account identifier typed by the browser or request account credentials.
     const { data: assignment, error: assignmentError } = await supabase
       .from('account_assignments')
-      .select('id, stock_account_id, status, expired_at, warranty_expired_at, stock_accounts(id, account_identifier)')
+      .select('*, stock_accounts(account_identifier)')
       .eq('id', assignmentId)
       .eq('order_id', order.id)
       .eq('buyer_id', access.buyer.id)
@@ -107,7 +108,8 @@ export async function POST(request: NextRequest) {
     const stockAccount = Array.isArray(assignment.stock_accounts)
       ? assignment.stock_accounts[0]
       : assignment.stock_accounts;
-    const reportedEmail = stockAccount?.account_identifier?.trim();
+    const credentials = resolveAssignmentCredentials(stockAccount ?? {}, assignment.credential_override);
+    const reportedEmail = credentials.account_identifier?.trim();
     if (!reportedEmail) {
       return NextResponse.json({ error: 'Data akun pesanan tidak lengkap.' }, { status: 400 });
     }
