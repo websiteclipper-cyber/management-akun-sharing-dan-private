@@ -3,6 +3,8 @@
 import { useState, useEffect, useMemo } from 'react';
 import { adminRpc, adminSelect, adminUpdate } from '@/lib/adminApi';
 import { Order } from '@/lib/types';
+import type { AdminOrderCredential } from '@/lib/assignmentCredentials';
+import OrderCredentialsEditor from './OrderCredentialsEditor';
 
 const ITEMS_PER_PAGE = 15;
 
@@ -139,34 +141,24 @@ export default function OrdersPage() {
     const product = order.product as unknown as { name: string; duration_days: number; account_type: string };
 
     try {
-      const { data: assignments, error: assignErr } = await adminSelect(
-        'account_assignments',
-        '*, stock_account:stock_accounts(*)',
-        { order_id: order.id, status: 'active' },
-      );
+      const token = localStorage.getItem('admin_token') || '';
+      const response = await fetch(`/api/admin/orders/credentials?orderId=${order.id}&delivery=whatsapp`, {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: 'no-store',
+      });
+      const { accounts, error } = await response.json() as { accounts?: AdminOrderCredential[]; error?: string };
 
-      if (assignErr || !assignments || assignments.length === 0) {
-        alert('Berhasil di-assign, namun gagal membuka WhatsApp. Gunakan tombol "Kirim WA" secara manual.');
+      if (!response.ok || !accounts?.length) {
+        alert(error || 'Akun aktif untuk pesanan ini tidak ditemukan.');
         return;
       }
 
-      let accountsText = '';
-      for (let i = 0; i < assignments.length; i++) {
-        const assignment = assignments[i];
-        const token = localStorage.getItem('admin_token') || '';
-        const res = await fetch(`/api/admin/stock-accounts/decrypt?id=${encodeURIComponent(String(assignment.stock_account.id))}`, {
-          headers: { 'Authorization': `Bearer ${token}` },
-        });
-        const decData = await res.json();
-        const password = decData.secret || 'Gagal-Dekripsi';
-        const sa = assignment.stock_account;
-        
-        accountsText += `👤 *Email/User:* ${sa.account_identifier}\n` +
-          `🔑 *Password:* ${password}\n` +
-          (sa.profile_info ? `👤 *Profil:* ${sa.profile_info}\n` : '') +
-          (sa.pin_info ? `🔐 *PIN:* ${sa.pin_info}\n` : '') +
-          (assignments.length > 1 && i < assignments.length - 1 ? '\n---\n\n' : '');
-      }
+      const accountsText = accounts.map(account =>
+        `👤 *Email/User:* ${account.accountIdentifier}\n` +
+        `🔑 *Password:* ${account.password || 'Gagal-Dekripsi'}\n` +
+        (account.profileInfo ? `👤 *Profil:* ${account.profileInfo}\n` : '') +
+        (account.pinInfo ? `🔐 *PIN:* ${account.pinInfo}\n` : ''),
+      ).join('\n---\n\n');
 
       const isSharing = product.account_type === 'sharing';
       const catatan = isSharing
@@ -490,6 +482,7 @@ export default function OrdersPage() {
               
 
             </div>
+            <OrderCredentialsEditor key={selectedOrder.id} orderId={selectedOrder.id} />
             <div className="modal-actions"><button className="btn btn-secondary" onClick={() => setSelectedOrder(null)}>Tutup</button></div>
           </div>
         </div>

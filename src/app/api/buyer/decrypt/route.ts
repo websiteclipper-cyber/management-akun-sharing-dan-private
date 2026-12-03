@@ -3,6 +3,7 @@ import { decrypt } from '@/lib/crypto';
 import { supabaseAdmin as supabase } from '@/lib/supabase';
 import { getBuyerAccessFromRequest } from '@/lib/auth';
 import { BUYER_BAN_MESSAGE, isBuyerBannedStatus } from '@/lib/buyerBan';
+import { resolveAssignmentCredentials } from '@/lib/assignmentCredentials';
 
 export async function POST(request: NextRequest) {
   try {
@@ -37,7 +38,7 @@ export async function POST(request: NextRequest) {
     // still checked against the authenticated buyer on every request.
     const { data: assignment, error: assignmentError } = await supabase
       .from('account_assignments')
-      .select('id, expired_at, orders!inner(buyer_id), stock_accounts!inner(account_secret_encrypted, two_factor_secret_encrypted)')
+      .select('*, orders!inner(buyer_id), stock_accounts!inner(account_secret_encrypted, two_factor_secret_encrypted)')
       .eq('id', normalizedAssignmentId)
       .eq('orders.buyer_id', buyer.id)
       .eq('status', 'active')
@@ -48,19 +49,19 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
-    const stockAccount = assignment.stock_accounts as unknown as {
-      account_secret_encrypted: string | null;
-      two_factor_secret_encrypted: string | null;
-    };
+    const stockAccount = Array.isArray(assignment.stock_accounts)
+      ? assignment.stock_accounts[0]
+      : assignment.stock_accounts;
+    const credentials = resolveAssignmentCredentials(stockAccount ?? {}, assignment.credential_override);
     const encrypted = credentialType === 'two_factor'
-      ? stockAccount?.two_factor_secret_encrypted
-      : stockAccount?.account_secret_encrypted;
+      ? credentials.two_factor_secret_encrypted
+      : credentials.account_secret_encrypted;
     if (!encrypted) {
       return NextResponse.json({ error: 'Credential unavailable' }, { status: 404 });
     }
 
     const decrypted = decrypt(encrypted);
-    return NextResponse.json({ decrypted });
+    return NextResponse.json({ decrypted }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch {
     return NextResponse.json({ error: 'Decrypt failed' }, { status: 500 });
   }
