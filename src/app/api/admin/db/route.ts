@@ -76,6 +76,12 @@ export async function POST(request: Request) {
     if (table === 'audit_logs' && operation !== 'select') {
       return NextResponse.json({ error: 'Audit logs are immutable' }, { status: 403 });
     }
+    if (table === 'account_assignments' && (operation === 'insert' || operation === 'update')) {
+      const rows = Array.isArray(data) ? data : [data];
+      if (rows.some(row => row && Object.hasOwn(row, 'credential_override'))) {
+        return NextResponse.json({ error: 'Gunakan formulir edit akun pesanan.' }, { status: 400 });
+      }
+    }
 
     if (table === 'products' && (operation === 'insert' || operation === 'update') && data) {
       for (const row of Array.isArray(data) ? data : [data]) {
