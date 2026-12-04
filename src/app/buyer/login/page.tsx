@@ -11,9 +11,12 @@ import { FiCheck, FiLock, FiPackage, FiShield } from 'react-icons/fi';
 import styles from '../buyer-flow.module.css';
 
 const BUYER_LOGIN_REDIRECT_KEY = 'buyer_login_redirect';
+const LOGIN_REQUEST_TIMEOUT_MS = 15_000;
+
+type LoginAction = 'google' | 'session' | 'email' | 'profile';
 
 function safeInternalRedirect(value: string | null): string {
-  return value?.startsWith('/') && !value.startsWith('//') ? value : '/';
+  return value?.startsWith('/') && !value.startsWith('//') && !value.includes('\\') ? value : '/';
 }
 
 export default function BuyerLoginPageWrapper() {
@@ -29,7 +32,9 @@ function BuyerLoginPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const redirect = safeInternalRedirect(searchParams.get('redirect'));
-  const [loading, setLoading] = useState(false);
+  const [pendingAction, setPendingAction] = useState<LoginAction | null>(null);
+  const [sessionAttempt, setSessionAttempt] = useState(0);
+  const [canRetrySession, setCanRetrySession] = useState(false);
   const [email, setEmail] = useState('');
   const [error, setError] = useState(() => searchParams.get('error_description') || '');
   const [profileRequired, setProfileRequired] = useState(false);
@@ -37,10 +42,12 @@ function BuyerLoginPage() {
   const [profileName, setProfileName] = useState('');
   const [profilePhone, setProfilePhone] = useState('');
   const exchangedAccessTokenRef = useRef('');
+  const loading = pendingAction !== null;
 
   useEffect(() => {
     let cancelled = false;
     const pendingTimers = new Set<number>();
+    const controller = new AbortController();
 
     function getRedirectAfterLogin() {
       const storedRedirect = sessionStorage.getItem(BUYER_LOGIN_REDIRECT_KEY);
@@ -52,14 +59,17 @@ function BuyerLoginPage() {
       if (exchangedAccessTokenRef.current === session.access_token) return;
       exchangedAccessTokenRef.current = session.access_token;
 
-      setLoading(true);
+      setPendingAction('session');
+      setCanRetrySession(false);
       try {
         const response = await fetch('/api/buyer/auth/exchange', {
           method: 'POST',
           headers: { 'Authorization': `Bearer ${session.access_token}` },
+          cache: 'no-store',
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(LOGIN_REQUEST_TIMEOUT_MS)]),
         });
         const data = await response.json();
-        if (cancelled) return;
+        if (cancelled || exchangedAccessTokenRef.current !== session.access_token) return;
 
         if (response.ok && data.needs_profile) {
           setVerifiedAccessToken(session.access_token);
@@ -68,13 +78,13 @@ function BuyerLoginPage() {
           setProfilePhone(data.profile?.phone || '');
           setProfileRequired(true);
           setError('');
-          setLoading(false);
+          setPendingAction(null);
           return;
         }
-        if (!response.ok || !data.token) {
-          exchangedAccessTokenRef.current = '';
+        if (!response.ok || !data.token || !data.buyer) {
           setError(data.error || 'Gagal memverifikasi akun buyer.');
-          setLoading(false);
+          setCanRetrySession(response.status >= 500);
+          setPendingAction(null);
           return;
         }
 
@@ -82,72 +92,97 @@ function BuyerLoginPage() {
         localStorage.setItem('buyer_session', JSON.stringify(data.buyer));
         const destination = getRedirectAfterLogin();
         sessionStorage.removeItem(BUYER_LOGIN_REDIRECT_KEY);
+        setPendingAction(null);
         router.replace(destination);
       } catch {
-        if (cancelled) return;
-        exchangedAccessTokenRef.current = '';
-        setError('Gagal menyelesaikan login. Silakan periksa koneksi lalu coba lagi.');
-        setLoading(false);
+        if (cancelled || exchangedAccessTokenRef.current !== session.access_token) return;
+        setError('Verifikasi sesi terhenti. Coba lagi untuk melanjutkan login.');
+        setCanRetrySession(true);
+        setPendingAction(null);
       }
     }
 
     // OAuth redirects are processed asynchronously by the Supabase client.
     // Listen for the completed session so a slow callback cannot be missed.
-    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (!session) return;
-      const timer = window.setTimeout(() => {
-        pendingTimers.delete(timer);
-        void exchangeVerifiedSession(session);
-      }, 0);
-      pendingTimers.add(timer);
-    });
+    let unsubscribe: (() => void) | undefined;
+    let callbackTimer: number | undefined;
+    function reportSessionError() {
+      if (!cancelled) setError('Sesi login belum bisa dibaca. Silakan coba masuk lagi.');
+    }
 
-    void supabase.auth.getSession().then(({ data, error: sessionError }) => {
-      if (cancelled) return;
-      if (sessionError) {
-        setError(`Gagal membaca sesi login: ${sessionError.message}`);
-        return;
+    try {
+      const callback = new URLSearchParams(window.location.hash.slice(1));
+      const hasCallbackSession = callback.has('access_token') || searchParams.has('code');
+      if (callback.has('error') || searchParams.has('error')) {
+        void Promise.resolve().then(() => {
+          if (!cancelled) setError('Login Google dibatalkan atau gagal. Silakan coba lagi.');
+        });
+      } else if (hasCallbackSession) {
+        callbackTimer = window.setTimeout(reportSessionError, LOGIN_REQUEST_TIMEOUT_MS);
       }
-      if (data.session) void exchangeVerifiedSession(data.session);
-    });
+
+      const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
+        if (!session) return;
+        window.clearTimeout(callbackTimer);
+        const timer = window.setTimeout(() => {
+          pendingTimers.delete(timer);
+          void exchangeVerifiedSession(session);
+        }, 0);
+        pendingTimers.add(timer);
+      });
+      unsubscribe = () => authListener.subscription.unsubscribe();
+
+      void supabase.auth.getSession().then(({ data, error: sessionError }) => {
+        if (cancelled) return;
+        window.clearTimeout(callbackTimer);
+        if (sessionError || (!data.session && hasCallbackSession)) {
+          reportSessionError();
+        } else if (data.session) {
+          void exchangeVerifiedSession(data.session);
+        }
+      }).catch(reportSessionError);
+    } catch {
+      reportSessionError();
+    }
 
     return () => {
       cancelled = true;
+      controller.abort();
       exchangedAccessTokenRef.current = '';
-      authListener.subscription.unsubscribe();
+      unsubscribe?.();
+      window.clearTimeout(callbackTimer);
       pendingTimers.forEach((timer) => window.clearTimeout(timer));
     };
-  }, [router, searchParams]);
+  }, [router, searchParams, sessionAttempt]);
 
   async function handleGoogleLogin() {
-    setLoading(true);
+    setPendingAction('google');
     setError('');
+    setCanRetrySession(false);
 
     try {
-      const callbackUrl = new URL('/buyer/login', window.location.origin);
-      callbackUrl.searchParams.set('redirect', redirect);
-      sessionStorage.setItem(BUYER_LOGIN_REDIRECT_KEY, redirect);
-
-      const { error: oauthError } = await supabase.auth.signInWithOAuth({
-        provider: 'google',
-        options: { redirectTo: callbackUrl.toString() },
+      const response = await fetch('/api/buyer/auth/google', {
+        method: 'POST',
+        signal: AbortSignal.timeout(LOGIN_REQUEST_TIMEOUT_MS),
       });
-
-      if (oauthError) {
-        sessionStorage.removeItem(BUYER_LOGIN_REDIRECT_KEY);
-        setError(`Login Google gagal: ${oauthError.message}`);
-        setLoading(false);
+      const data = await response.json();
+      if (!response.ok || typeof data.url !== 'string') {
+        setError(data.error || 'Tidak dapat membuka login Google. Silakan coba lagi.');
+        return;
       }
+      const destination = searchParams.get('redirect') || sessionStorage.getItem(BUYER_LOGIN_REDIRECT_KEY);
+      sessionStorage.setItem(BUYER_LOGIN_REDIRECT_KEY, safeInternalRedirect(destination));
+      window.location.assign(data.url);
     } catch {
-      sessionStorage.removeItem(BUYER_LOGIN_REDIRECT_KEY);
       setError('Tidak dapat membuka login Google. Silakan coba lagi.');
-      setLoading(false);
+    } finally {
+      setPendingAction(action => action === 'google' ? null : action);
     }
   }
 
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
-    setLoading(true);
+    setPendingAction('email');
     setError('');
 
     try {
@@ -155,27 +190,27 @@ function BuyerLoginPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, redirect }),
+        signal: AbortSignal.timeout(LOGIN_REQUEST_TIMEOUT_MS),
       });
       const data = await res.json();
 
       if (!res.ok) {
         setError(data.error || t('login_error'));
-        setLoading(false);
         return;
       }
 
       setError(data.message || 'Link masuk telah dikirim. Cek inbox email Anda.');
-      setLoading(false);
     } catch {
       setError(t('login_error_generic'));
-      setLoading(false);
+    } finally {
+      setPendingAction(null);
     }
   }
 
   async function handleCompleteProfile(e: React.FormEvent) {
     e.preventDefault();
     if (!verifiedAccessToken) return;
-    setLoading(true);
+    setPendingAction('profile');
     setError('');
 
     try {
@@ -186,11 +221,11 @@ function BuyerLoginPage() {
           'Authorization': `Bearer ${verifiedAccessToken}`,
         },
         body: JSON.stringify({ name: profileName, phone: profilePhone }),
+        signal: AbortSignal.timeout(LOGIN_REQUEST_TIMEOUT_MS),
       });
       const data = await response.json();
       if (!response.ok || !data.token) {
         setError(data.error || 'Gagal menyimpan profil buyer.');
-        setLoading(false);
         return;
       }
 
@@ -201,7 +236,8 @@ function BuyerLoginPage() {
       router.replace(safeInternalRedirect(searchParams.get('redirect') || storedRedirect));
     } catch {
       setError('Terjadi kesalahan jaringan. Silakan coba lagi.');
-      setLoading(false);
+    } finally {
+      setPendingAction(null);
     }
   }
 
@@ -232,7 +268,17 @@ function BuyerLoginPage() {
             </p>
           </div>
 
-          {error && <div className="login-error">{error}</div>}
+          {error && <div className="login-error" role="status">{error}</div>}
+          {pendingAction === 'session' && <p role="status">Memverifikasi sesi login…</p>}
+          {canRetrySession && (
+            <button type="button" className="btn btn-secondary" disabled={loading} onClick={() => {
+              setError('');
+              setCanRetrySession(false);
+              setSessionAttempt(attempt => attempt + 1);
+            }}>
+              Coba verifikasi lagi
+            </button>
+          )}
 
           {profileRequired ? (
             <form onSubmit={handleCompleteProfile}>
@@ -275,7 +321,7 @@ function BuyerLoginPage() {
                 style={{ width: '100%', justifyContent: 'center' }}
                 disabled={loading}
               >
-                {loading ? <span className="loading-spinner" /> : 'Simpan profil & lanjutkan'}
+                {pendingAction === 'profile' ? <span className="loading-spinner" /> : 'Simpan profil & lanjutkan'}
               </button>
             </form>
           ) : (
@@ -295,7 +341,7 @@ function BuyerLoginPage() {
                 disabled={loading}
                 onClick={() => void handleGoogleLogin()}
               >
-                {loading ? <span className="loading-spinner" /> : <FcGoogle style={{ fontSize: '1.35rem' }} />}
+                {pendingAction === 'google' ? <span className="loading-spinner" /> : <FcGoogle style={{ fontSize: '1.35rem' }} />}
                 <span>Lanjutkan dengan Google</span>
               </button>
 
@@ -326,7 +372,7 @@ function BuyerLoginPage() {
                   style={{ width: '100%', justifyContent: 'center' }}
                   disabled={loading}
                 >
-                  {loading ? <span className="loading-spinner" /> : 'Kirim link masuk'}
+                  {pendingAction === 'email' ? <span className="loading-spinner" /> : 'Kirim link masuk'}
                 </button>
               </form>
             </>
