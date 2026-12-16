@@ -496,6 +496,95 @@
   background: #f0f4f9 !important;
 }
 
+.page[data-home-theme='christmas'] {
+  background:
+    radial-gradient(ellipse 56rem 42rem at 88% 230px, #b8d6f5, transparent 76%),
+    radial-gradient(ellipse 34rem 30rem at 7% 260px, #d3e5f9, transparent 82%),
+    linear-gradient(180deg, #edf5fe 76px, #e9f3ff 640px, #f7f9fc 1000px) !important;
+}
+
+.page[data-home-theme='christmas'] .heroCopy h1 {
+  position: relative;
+}
+
+.page[data-home-theme='christmas'] .heroCopy h1::before {
+  content: '';
+  position: absolute;
+  top: -0.74em;
+  left: -0.68em;
+  width: 1.55em;
+  height: 1.55em;
+  background: url('/seasonal/christmas-hat.webp') center / contain no-repeat;
+  filter: drop-shadow(0 4px 5px rgba(24, 54, 91, 0.16));
+  pointer-events: none;
+}
+
+.page[data-home-theme='christmas'] .offerCard {
+  border-color: #fff;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.96), rgba(235, 246, 255, 0.87));
+  box-shadow: 0 25px 56px rgba(37, 87, 141, 0.23), inset 0 0 14px rgba(255, 255, 255, 0.8);
+  transform: none;
+}
+
+.page[data-home-theme='christmas'] .platformLogoItem:not(:hover) {
+  background: rgba(248, 252, 255, 0.75);
+}
+
+.page[data-home-theme='christmas'] .deliveryChip {
+  right: 18px;
+  bottom: -14px;
+}
+
+.christmasSnow {
+  position: absolute;
+  inset: 0 -32px;
+  background:
+    radial-gradient(circle, rgba(255, 255, 255, 0.95) 1.2px, transparent 2px) 12px 18px / 108px 99px,
+    radial-gradient(circle, rgba(255, 255, 255, 0.8) 1.8px, transparent 2.7px) 28px 8px / 179px 141px;
+  color: rgba(255, 255, 255, 0.94);
+  pointer-events: none;
+}
+
+.christmasSnow svg {
+  position: absolute;
+  filter: drop-shadow(0 1px 1px rgba(109, 157, 204, 0.35));
+  stroke-width: 1.2;
+}
+
+.christmasSnow svg:nth-child(1) {
+  top: 17px;
+  right: 1%;
+  width: clamp(42px, 6vw, 86px);
+  height: auto;
+  transform: rotate(14deg);
+}
+
+.christmasSnow svg:nth-child(2) {
+  top: 39px;
+  right: 16%;
+  width: 35px;
+  height: auto;
+  transform: rotate(-14deg);
+}
+
+.christmasSnow svg:nth-child(3) {
+  bottom: 30px;
+  left: 0;
+  width: clamp(33px, 5vw, 65px);
+  height: auto;
+  transform: rotate(23deg);
+}
+
+.christmasOrnaments {
+  position: absolute;
+  right: clamp(-68px, calc(540px - 50vw), -12px);
+  bottom: -78px;
+  width: clamp(210px, 29vw, 365px);
+  aspect-ratio: 3 / 2;
+  background: url('/seasonal/christmas-ornaments.webp') center / contain no-repeat;
+  pointer-events: none;
+}
+
 @media (max-width: 980px) {
   .hero {
     grid-template-columns: 1fr 0.86fr;
@@ -567,6 +656,28 @@
     width: min(100%, 500px);
     margin: 0 auto;
     text-align: left;
+  }
+
+  .page[data-home-theme='christmas'] .hero {
+    padding-top: 74px;
+    padding-bottom: 72px;
+  }
+
+  .page[data-home-theme='christmas'] .heroCopy h1::before {
+    top: -0.83em;
+    left: max(-0.35em, calc(50% - 3.35em));
+    width: 1.3em;
+    height: 1.3em;
+  }
+
+  .christmasSnow svg:nth-child(2) {
+    display: none;
+  }
+
+  .christmasOrnaments {
+    right: -10px;
+    bottom: -55px;
+    width: clamp(150px, 32vw, 225px);
   }
 
   .offerCard {

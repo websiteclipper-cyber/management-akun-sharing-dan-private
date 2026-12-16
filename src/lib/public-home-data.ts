@@ -30,6 +30,7 @@ export interface PublicCatalogData {
 
 const PUBLIC_SETTING_KEYS = [
   'support_whatsapp',
+  'home_christmas_theme',
   'maintenance_mode',
   'maintenance_announcement',
   'maintenance_whatsapp_group',
@@ -107,6 +108,7 @@ export async function getPublicCatalog(): Promise<PublicCatalogData> {
 async function queryPublicSettings(): Promise<Record<string, string>> {
   const defaults = {
     support_whatsapp: '082244046330',
+    home_christmas_theme: 'false',
     maintenance_mode: 'false',
     maintenance_announcement: DEFAULT_MAINTENANCE_ANNOUNCEMENT,
     maintenance_whatsapp_group: '',
@@ -123,7 +125,7 @@ async function queryPublicSettings(): Promise<Record<string, string>> {
     return data.reduce<Record<string, string>>((settings, row) => {
       settings[row.key] = row.value;
       return settings;
-    }, { ...defaults });
+    }, { ...defaults, home_christmas_theme: 'true' });
   } catch {
     return defaults;
   }
@@ -131,7 +133,7 @@ async function queryPublicSettings(): Promise<Record<string, string>> {
 
 export const getPublicSettings = unstable_cache(
   queryPublicSettings,
-  ['public-home-settings'],
+  ['public-home-settings', ...PUBLIC_SETTING_KEYS],
   { revalidate: 30, tags: ['public-home-settings'] },
 );
 

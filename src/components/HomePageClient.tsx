@@ -15,6 +15,7 @@ import { useLocale } from '@/lib/locale-context';
 import { SiNetflix, SiSpotify, SiYoutube, SiApple, SiCanva, SiClaude, SiGooglegemini, SiNotion } from 'react-icons/si';
 import { BsDisplay, BsStars } from 'react-icons/bs';
 import { FiArrowRight, FiCheck, FiCreditCard, FiHeadphones, FiMonitor, FiShield, FiZap } from 'react-icons/fi';
+import { LuSnowflake } from 'react-icons/lu';
 import { TbBrandOpenai, TbBrandDisney, TbBrandAmazon, TbRobot, TbScissors, TbPhotoVideo } from 'react-icons/tb';
 import styles from './HomePageClient.module.css';
 
@@ -211,6 +212,7 @@ export default function HomePage({
   const leaderboard = initialLeaderboard;
   const [menuOpen, setMenuOpen] = useState(false);
   const [promosReady, setPromosReady] = useState(false);
+  const christmasThemeActive = initialSettings.home_christmas_theme === 'true';
 
   async function loadProducts() {
     if (catalogRequestInFlight.current) return;
@@ -434,7 +436,7 @@ export default function HomePage({
   }
 
   return (
-    <div className={styles.page} style={{
+    <div className={styles.page} data-home-theme={christmasThemeActive ? 'christmas' : undefined} style={{
       minHeight: '100vh',
       background: C_BG,
       fontFamily: 'var(--font-inter), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
@@ -661,6 +663,13 @@ export default function HomePage({
       <main className={styles.main}>
       {/* Hero */}
       <section className={styles.hero}>
+        {christmasThemeActive && (
+          <div className={styles.christmasSnow} aria-hidden="true">
+            <LuSnowflake />
+            <LuSnowflake />
+            <LuSnowflake />
+          </div>
+        )}
         <div className={styles.heroCopy}>
           <div className={styles.eyebrow}><span /> {t('home_eyebrow')}</div>
           <h1>
@@ -696,6 +705,7 @@ export default function HomePage({
 
         <div className={styles.heroVisual} aria-label="Pilihan akun premium tersedia">
           <div className={styles.visualGlow} />
+          {christmasThemeActive && <div className={styles.christmasOrnaments} aria-hidden="true" />}
           <div className={styles.offerCard}>
             <div className={styles.offerHeader}>
               <div>

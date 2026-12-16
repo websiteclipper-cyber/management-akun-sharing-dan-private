@@ -29,6 +29,7 @@ interface PromoOption {
 function getDefaults(): Setting[] {
   return [
     { key: 'support_whatsapp', value: '082244046330', label: 'Nomor WhatsApp Support' },
+    { key: 'home_christmas_theme', value: 'true', label: 'Tema Natal Es Biru' },
     { key: 'maintenance_mode', value: 'false', label: 'Mode Maintenance Website' },
     {
       key: 'maintenance_announcement',
@@ -70,6 +71,8 @@ export default function SettingsPage() {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
   const [promos, setPromos] = useState<PromoOption[]>([]);
+  const [savedChristmasTheme, setSavedChristmasTheme] = useState(true);
+  const christmasThemeActive = settings.find(s => s.key === 'home_christmas_theme')?.value === 'true';
 
   useEffect(() => {
     async function loadPromos() {
@@ -88,11 +91,9 @@ export default function SettingsPage() {
         });
         const data = await res.json();
 
-        if (data.settings && data.settings.length > 0) {
-          setSettings(ensureDefaults(data.settings));
-        } else {
-          setSettings(getDefaults());
-        }
+        const loadedSettings = ensureDefaults(data.settings || []);
+        setSettings(loadedSettings);
+        setSavedChristmasTheme(loadedSettings.find(s => s.key === 'home_christmas_theme')?.value === 'true');
       } catch {
         setSettings(getDefaults());
       }
@@ -122,16 +123,20 @@ export default function SettingsPage() {
 
     try {
       const token = localStorage.getItem('admin_token') || '';
+      const settingsToSave = settings.filter(s =>
+        s.key !== 'home_christmas_theme' || christmasThemeActive !== savedChristmasTheme,
+      );
       const res = await fetch('/api/admin/settings', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ settings }),
+        body: JSON.stringify({ settings: settingsToSave }),
       });
       const data = await res.json();
       if (data.success) {
+        setSavedChristmasTheme(christmasThemeActive);
         setMessage('✅ Settings berhasil disimpan!');
         setTimeout(() => setMessage(''), 3000);
       } else {
@@ -182,6 +187,33 @@ export default function SettingsPage() {
           <div className="loading-page"><div className="loading-spinner" /></div>
         ) : (
           <>
+            <div style={{
+              background: 'var(--bg-card)',
+              border: '1px solid var(--border-secondary)',
+              borderRadius: 'var(--radius-lg)',
+              padding: '24px',
+              marginBottom: '24px',
+            }}>
+              <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '16px', cursor: 'pointer' }}>
+                <span>
+                  <strong style={{ display: 'block' }}>Tema Natal Es Biru</strong>
+                  <span id="christmas-theme-description" style={{ display: 'block', marginTop: '4px', fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+                    Aktifkan tema Natal di halaman depan. Matikan dan simpan untuk kembali ke tampilan biasa.
+                  </span>
+                </span>
+                <input
+                  type="checkbox"
+                  role="switch"
+                  aria-label="Tema Natal Es Biru"
+                  aria-describedby="christmas-theme-description"
+                  checked={christmasThemeActive}
+                  disabled={saving}
+                  onChange={e => updateSetting('home_christmas_theme', String(e.target.checked))}
+                  style={{ width: '22px', height: '22px', flexShrink: 0, accentColor: '#2563eb', cursor: 'pointer' }}
+                />
+              </label>
+            </div>
+
             {/* Website Maintenance Mode */}
             <div style={{
               background: maintenanceActive ? 'rgba(245,158,11,0.07)' : 'var(--bg-card)',

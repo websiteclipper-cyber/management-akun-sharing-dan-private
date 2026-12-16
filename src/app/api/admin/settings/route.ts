@@ -91,6 +91,11 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Tidak ada pengaturan yang dapat disimpan' }, { status: 400 });
     }
 
+    const christmasTheme = payload.find(s => s.key === 'home_christmas_theme');
+    if (christmasTheme && !['true', 'false'].includes(christmasTheme.value)) {
+      return NextResponse.json({ error: 'Pilihan tema Natal tidak valid' }, { status: 400 });
+    }
+
     const announcementSetting = payload.find(s => s.key === 'maintenance_announcement');
     if (announcementSetting && announcementSetting.value.length > MAX_MAINTENANCE_ANNOUNCEMENT_LENGTH) {
       return NextResponse.json({
