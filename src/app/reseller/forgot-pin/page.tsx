@@ -1,12 +1,12 @@
 import Link from 'next/link';
 import { FiArrowLeft, FiKey, FiMessageCircle } from 'react-icons/fi';
 import { normalizeWhatsAppPhone } from '@/lib/phone';
-import { getPublicSettings } from '@/lib/public-home-data';
+import { DEFAULT_SUPPORT_WHATSAPP, getPublicSettings } from '@/lib/public-home-data';
 import styles from '../reseller-flow.module.css';
 
 export default async function ForgotPinPage() {
   const settings = await getPublicSettings();
-  const phone = normalizeWhatsAppPhone(settings.support_whatsapp);
+  const phone = normalizeWhatsAppPhone(settings.support_whatsapp?.trim() || DEFAULT_SUPPORT_WHATSAPP);
   const message = 'Halo Admin PastiPremium, saya lupa PIN mitra dan ingin meminta link reset. Kode referral saya: ';
 
   return (

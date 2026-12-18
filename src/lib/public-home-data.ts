@@ -107,7 +107,7 @@ export async function getPublicCatalog(): Promise<PublicCatalogData> {
 
 async function queryPublicSettings(): Promise<Record<string, string>> {
   const defaults = {
-    support_whatsapp: '082244046330',
+    support_whatsapp: DEFAULT_SUPPORT_WHATSAPP,
     home_christmas_theme: 'false',
     maintenance_mode: 'false',
     maintenance_announcement: DEFAULT_MAINTENANCE_ANNOUNCEMENT,
