@@ -11,6 +11,7 @@ import { normalizeWhatsAppGroupLink, normalizeWhatsAppPhone } from '@/lib/phone'
 import LanguageSwitcher from '@/components/LanguageSwitcher';
 import HelpPopup from '@/components/HelpPopup';
 import ProductInformation from '@/components/ProductInformation';
+import RedeemPromoCarousel from '@/components/RedeemPromoCarousel';
 import { useLocale } from '@/lib/locale-context';
 import { SiNetflix, SiSpotify, SiYoutube, SiApple, SiCanva, SiClaude, SiGooglegemini, SiNotion } from 'react-icons/si';
 import { BsDisplay, BsStars } from 'react-icons/bs';
@@ -19,7 +20,6 @@ import { LuSnowflake } from 'react-icons/lu';
 import { TbBrandOpenai, TbBrandDisney, TbBrandAmazon, TbRobot, TbScissors, TbPhotoVideo } from 'react-icons/tb';
 import styles from './HomePageClient.module.css';
 
-const PromoPopup = dynamic(() => import('@/components/PromoPopup'), { ssr: false });
 const GlobalPromoPopup = dynamic(() => import('@/components/GlobalPromoPopup'), { ssr: false });
 
 type Promo = PublicPromo;
@@ -446,20 +446,17 @@ export default function HomePage({
       overflowX: 'hidden',
     }}>
       {promosReady && (
-        <>
-          <PromoPopup />
-          <GlobalPromoPopup
-            initialSettings={initialSettings}
-            onSelectPlatform={(platform) => {
-              setSelectedCategory(platform.toUpperCase());
-              const el = document.getElementById('katalog');
-              if (el) {
-                const y = el.getBoundingClientRect().top + window.scrollY - 80;
-                window.scrollTo({ top: y, behavior: 'smooth' });
-              }
-            }}
-          />
-        </>
+        <GlobalPromoPopup
+          initialSettings={initialSettings}
+          onSelectPlatform={(platform) => {
+            setSelectedCategory(platform.toUpperCase());
+            const el = document.getElementById('katalog');
+            if (el) {
+              const y = el.getBoundingClientRect().top + window.scrollY - 80;
+              window.scrollTo({ top: y, behavior: 'smooth' });
+            }
+          }}
+        />
       )}
 
       {/* Header */}
@@ -661,6 +658,7 @@ export default function HomePage({
       </>
 
       <main className={styles.main}>
+      <RedeemPromoCarousel popupReady={promosReady} className={styles.redeemPromos} />
       {/* Hero */}
       <section className={styles.hero}>
         {christmasThemeActive && (

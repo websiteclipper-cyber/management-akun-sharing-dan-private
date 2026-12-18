@@ -2,72 +2,32 @@
 
 import { useState, useEffect } from 'react';
 import { useLocale } from '@/lib/locale-context';
+import type { FeaturedRedeemPromo } from '@/lib/public-redeem-promos';
 import styles from './PromoPopup.module.css';
 
-interface ActiveCampaign {
-  id: string;
-  code: string;
-  discount_type: 'fixed' | 'percentage';
-  discount_value: number;
-  min_quantity: number;
-  fixed_discount_mode: 'per_item' | 'per_order';
-  valid_from: string;
-  valid_until: string;
-  product?: {
-    name: string;
-    price: number;
-    platform_name: string;
-  };
-  original_price: number;
-  final_price: number;
-  discount_amount: number;
-}
-
-export default function PromoPopup() {
+export default function PromoPopup({ campaign }: { campaign: FeaturedRedeemPromo }) {
   const { t, formatPrice } = useLocale();
-  const [campaign, setCampaign] = useState<ActiveCampaign | null>(null);
   const [visible, setVisible] = useState(false);
   const [copied, setCopied] = useState(false);
   const [closing, setClosing] = useState(false);
 
   useEffect(() => {
-    let cancelled = false;
-    let showTimer: ReturnType<typeof setTimeout> | undefined;
-
-    fetch('/api/public/discounts/featured', { cache: 'no-store' })
-      .then(response => response.ok ? response.json() : null)
-      .then(data => {
-        if (cancelled || !data?.campaign) return;
-        setCampaign(data.campaign as ActiveCampaign);
-        showTimer = setTimeout(() => {
-          if (!cancelled) setVisible(true);
-        }, 500);
-      })
-      .catch(() => undefined);
-
-    return () => {
-      cancelled = true;
-      if (showTimer) clearTimeout(showTimer);
-    };
+    const showTimer = setTimeout(() => setVisible(true), 500);
+    return () => clearTimeout(showTimer);
   }, []);
 
   function handleClose() {
     setClosing(true);
-    setTimeout(() => {
-      setVisible(false);
-      setCampaign(null);
-    }, 400);
+    setTimeout(() => setVisible(false), 400);
   }
 
   function handleCopy() {
-    if (!campaign) return;
     navigator.clipboard.writeText(campaign.code);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   }
 
   function getRemainingDays(): string {
-    if (!campaign) return '';
     const end = new Date(campaign.valid_until);
     const now = new Date();
     const diff = Math.ceil((end.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
@@ -76,7 +36,7 @@ export default function PromoPopup() {
     return `${diff} ${t('promo_ends')}`;
   }
 
-  if (!campaign || !visible) return null;
+  if (!visible) return null;
 
   return (
     <>

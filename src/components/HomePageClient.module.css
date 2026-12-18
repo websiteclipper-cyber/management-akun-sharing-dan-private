@@ -47,6 +47,10 @@
   padding: 82px 0 72px;
 }
 
+.redeemPromos + .hero {
+  padding-top: 44px;
+}
+
 .hero::before {
   content: '';
   position: absolute;
@@ -661,6 +665,10 @@
   .page[data-home-theme='christmas'] .hero {
     padding-top: 74px;
     padding-bottom: 72px;
+  }
+
+  .page .redeemPromos + .hero {
+    padding-top: 52px;
   }
 
   .page[data-home-theme='christmas'] .heroCopy h1::before {
