@@ -12,7 +12,7 @@ export async function GET(request: Request) {
     // Get reseller stats
     const { data: resellerData, error: resellerError } = await supabase
       .from('resellers')
-      .select('id, name, ref_code, phone, status, total_sales, total_commission, unpaid_commission, default_commission_type, default_commission_value')
+      .select('id, name, ref_code, phone, status, pin_session_version, total_sales, total_commission, unpaid_commission, default_commission_type, default_commission_value')
       .eq('id', reseller.id)
       .maybeSingle();
 
@@ -20,7 +20,12 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: 'Layanan sementara tidak tersedia' }, { status: 503 });
     }
 
-    if (!resellerData || resellerData.status !== 'active' || resellerData.ref_code !== reseller.ref_code) {
+    if (
+      !resellerData
+      || resellerData.status !== 'active'
+      || resellerData.ref_code !== reseller.ref_code
+      || (reseller.tokenVersion ?? 0) !== resellerData.pin_session_version
+    ) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 

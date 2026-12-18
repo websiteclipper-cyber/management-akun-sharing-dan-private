@@ -45,7 +45,7 @@ export async function POST(request: NextRequest) {
 
     const resellerPromise = supabase
       .from('resellers')
-      .select('id, name, ref_code, phone, status, pin')
+      .select('id, name, ref_code, phone, status, pin, pin_session_version')
       .eq('ref_code', refCode)
       .abortSignal(createResellerAuthAbortSignal())
       .maybeSingle();
@@ -110,6 +110,7 @@ export async function POST(request: NextRequest) {
       email: '', // resellers don't have email
       ref_code: reseller.ref_code,
       phone: reseller.phone,
+      tokenVersion: reseller.pin_session_version,
     }, 168); // 7 days
 
     after(async () => {
@@ -133,6 +134,8 @@ export async function POST(request: NextRequest) {
             .from('resellers')
             .update({ pin: hashedPin })
             .eq('id', reseller.id)
+            .eq('pin', reseller.pin)
+            .eq('pin_session_version', reseller.pin_session_version)
             .abortSignal(createResellerAuthAbortSignal());
 
           if (error) throw new Error('Unable to migrate reseller PIN.');

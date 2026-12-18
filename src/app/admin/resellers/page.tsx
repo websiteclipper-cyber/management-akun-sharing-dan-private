@@ -1,14 +1,15 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useSyncExternalStore } from 'react';
 import { adminUpdate, adminInsert, adminDelete, adminSelect } from '@/lib/adminApi';
+import { ADMIN_SESSION_UPDATED_EVENT } from '@/lib/adminSession';
+import ResellerPinResetDialog from './ResellerPinResetDialog';
 
 interface Reseller {
   id: string;
   name: string;
   phone: string;
   ref_code: string;
-  pin?: string;
   default_commission_type: 'fixed' | 'percentage';
   default_commission_value: number;
   status: string;
@@ -49,6 +50,23 @@ interface ResellerProductCommission {
   commission_value: number;
 }
 
+function subscribeToAdminSession(change: () => void) {
+  window.addEventListener(ADMIN_SESSION_UPDATED_EVENT, change);
+  window.addEventListener('storage', change);
+  return () => {
+    window.removeEventListener(ADMIN_SESSION_UPDATED_EVENT, change);
+    window.removeEventListener('storage', change);
+  };
+}
+
+function canResetResellerPin() {
+  try {
+    return JSON.parse(localStorage.getItem('admin_session') || 'null')?.role === 'super_admin';
+  } catch {
+    return false;
+  }
+}
+
 export default function AdminResellersPage() {
   const [resellers, setResellers] = useState<Reseller[]>([]);
   const [commissions, setCommissions] = useState<Commission[]>([]);
@@ -58,6 +76,8 @@ export default function AdminResellersPage() {
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [selectedReseller, setSelectedReseller] = useState<Reseller | null>(null);
+  const [pinResetReseller, setPinResetReseller] = useState<Reseller | null>(null);
+  const canResetPin = useSyncExternalStore(subscribeToAdminSession, canResetResellerPin, () => false);
   const [selectedResellerIds, setSelectedResellerIds] = useState<Set<string>>(new Set());
   const [bulkDeleting, setBulkDeleting] = useState(false);
   const [tab, setTab] = useState<'resellers' | 'commissions' | 'product-commissions'>('resellers');
@@ -88,7 +108,7 @@ export default function AdminResellersPage() {
 
   async function loadResellers() {
     setLoading(true);
-    const { data } = await adminSelect('resellers');
+    const { data } = await adminSelect('resellers', 'id, name, phone, ref_code, default_commission_type, default_commission_value, status, total_sales, total_commission, unpaid_commission, created_at');
     if (data) {
       const nextResellers = (data as Reseller[]).sort((a, b) => b.created_at.localeCompare(a.created_at));
       const availableIds = new Set(nextResellers.map(r => r.id));
@@ -144,7 +164,10 @@ export default function AdminResellersPage() {
       if (form.pin && !result.error) {
         const pinRes = await fetch('/api/admin/reseller-pin', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${localStorage.getItem('admin_token') || ''}`,
+          },
           body: JSON.stringify({ reseller_id: editingId, new_pin: form.pin.trim() })
         });
         if (!pinRes.ok) {
@@ -377,6 +400,9 @@ export default function AdminResellersPage() {
 
   return (
     <div className="admin-standalone-page" style={{ padding: '32px' }}>
+      {canResetPin && pinResetReseller && (
+        <ResellerPinResetDialog reseller={pinResetReseller} onClose={() => setPinResetReseller(null)} />
+      )}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px', flexWrap: 'wrap', gap: '12px' }}>
         <div>
           <h1 style={{ fontSize: '1.5rem', fontWeight: 800 }}>Reseller / Mitra</h1>
@@ -634,6 +660,11 @@ export default function AdminResellersPage() {
                         {r.unpaid_commission > 0 && (
                           <button className="btn btn-sm" style={{ background: '#22c55e', color: '#fff', border: 'none', fontWeight: 600 }} onClick={() => handlePayAll(r)} title="Bayar Lunas">
                             💰 Bayar
+                          </button>
+                        )}
+                        {canResetPin && r.status === 'active' && (
+                          <button className="btn btn-secondary btn-sm" onClick={() => setPinResetReseller(r)} type="button">
+                            Buat Link Reset
                           </button>
                         )}
                         <button className="btn btn-secondary btn-sm" onClick={() => handleEdit(r)} title="Edit Reseller" style={{ padding: '6px 8px' }}>✏️</button>

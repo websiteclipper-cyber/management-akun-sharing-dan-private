@@ -204,6 +204,7 @@ interface ResellerPayload {
   name: string;
   ref_code: string;
   phone: string;
+  tokenVersion?: number;
 }
 
 // Helper to extract and verify reseller token from request headers
