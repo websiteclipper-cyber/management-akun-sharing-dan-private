@@ -12,12 +12,12 @@ async function queryFeaturedCampaigns() {
   const now = new Date().toISOString();
   const signal = AbortSignal.timeout(5_000);
   const campaigns: RedeemPromo[] = [];
-  let featured: {
+  const productOffers: {
     summary: RedeemPromo;
     product: FeaturedRedeemPromo['product'];
     productId: number;
     validFrom: string;
-  } | undefined;
+  }[] = [];
 
   for (let offset = 0; ; offset += PAGE_SIZE) {
     const { data, error } = await supabase
@@ -51,56 +51,72 @@ async function queryFeaturedCampaigns() {
       };
       campaigns.push(summary);
 
-      if (!featured && product && row.product_id !== null) {
-        featured = {
+      if (product && row.product_id !== null) {
+        productOffers.push({
           summary,
           product: { name: product.name, price: Number(product.price), platform_name: product.platform_name },
           productId: row.product_id,
           validFrom: row.valid_from,
-        };
+        });
       }
     }
     if (rows.length < PAGE_SIZE) break;
   }
 
-  if (!featured) return { campaign: null, campaigns };
-  const { summary, product, productId, validFrom } = featured;
+  const productIds = Array.from(new Set(productOffers.map(offer => offer.productId)));
+  const salePrices = new Map<number, number | null>();
+  for (let start = 0; start < productIds.length; start += PAGE_SIZE) {
+    const ids = productIds.slice(start, start + PAGE_SIZE);
+    for (let offset = 0; ; offset += PAGE_SIZE) {
+      const { data, error } = await supabase
+        .from('promos')
+        .select('product_id, promo_price')
+        .in('product_id', ids)
+        .eq('is_active', true)
+        .lte('start_date', now)
+        .gte('end_date', now)
+        .order('id')
+        .range(offset, offset + PAGE_SIZE - 1)
+        .abortSignal(signal);
+      if (error) return { campaigns, featuredCampaigns: [] };
 
-  const { data: promo, error: promoError } = await supabase
-    .from('promos')
-    .select('promo_price')
-    .eq('product_id', productId)
-    .eq('is_active', true)
-    .lte('start_date', now)
-    .gte('end_date', now)
-    .abortSignal(signal)
-    .maybeSingle();
-  if (promoError) return { campaign: null, campaigns };
+      const rows = data || [];
+      for (const row of rows) {
+        // Checkout uses the normal price when overlapping sales prevent a unique match.
+        salePrices.set(row.product_id, salePrices.has(row.product_id) ? null : Number(row.promo_price));
+      }
+      if (rows.length < PAGE_SIZE) break;
+    }
+  }
 
-  const unitPrice = promo ? Number(promo.promo_price) : product.price;
-  const totalBasePrice = unitPrice * summary.min_quantity;
-  const calculation = calculateCampaignDiscount(summary, totalBasePrice, summary.min_quantity);
-  const campaign: FeaturedRedeemPromo = {
-    ...summary,
-    valid_from: validFrom,
-    product,
-    original_price: totalBasePrice,
-    final_price: calculation.finalPrice,
-    discount_amount: calculation.discountAmount,
-  };
-  return { campaign, campaigns };
+  const featuredCampaigns = productOffers.map(({ summary, product, productId, validFrom }): FeaturedRedeemPromo => {
+    const unitPrice = salePrices.get(productId) ?? product.price;
+    const totalBasePrice = unitPrice * summary.min_quantity;
+    const calculation = calculateCampaignDiscount(summary, totalBasePrice, summary.min_quantity);
+    return {
+      ...summary,
+      valid_from: validFrom,
+      product,
+      original_price: totalBasePrice,
+      final_price: calculation.finalPrice,
+      discount_amount: calculation.discountAmount,
+    };
+  });
+  return { campaigns, featuredCampaigns };
 }
 
-const getFeaturedCampaigns = unstable_cache(queryFeaturedCampaigns, ['public-featured-campaigns'], {
+const getFeaturedCampaigns = unstable_cache(queryFeaturedCampaigns, ['public-popup-campaigns'], {
   revalidate: 30,
 });
 
 export async function GET() {
   try {
-    const { campaign, campaigns } = await getFeaturedCampaigns();
+    const { campaigns, featuredCampaigns } = await getFeaturedCampaigns();
     const now = Date.now();
+    const activeFeatured = featuredCampaigns.filter(item => Date.parse(item.valid_until) > now);
     return NextResponse.json({
-      campaign: campaign && Date.parse(campaign.valid_until) > now ? campaign : null,
+      campaign: activeFeatured[0] ?? null,
+      featured_campaigns: activeFeatured,
       campaigns: campaigns.filter(item => Date.parse(item.valid_until) > now),
     });
   } catch {

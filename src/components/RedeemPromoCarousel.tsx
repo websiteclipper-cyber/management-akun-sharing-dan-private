@@ -1,28 +1,19 @@
 'use client';
 
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { FiCheck, FiChevronLeft, FiChevronRight, FiCopy, FiPause, FiPlay, FiTag } from 'react-icons/fi';
 import { useLocale } from '@/lib/locale-context';
 import type { FeaturedRedeemPromo, RedeemPromo } from '@/lib/public-redeem-promos';
+import { usePromoRotation } from '@/lib/usePromoRotation';
 import styles from './RedeemPromoCarousel.module.css';
 
 const PromoPopup = dynamic(() => import('./PromoPopup'), { ssr: false });
-const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
-
-function subscribeToMotionPreference(change: () => void) {
-  const media = window.matchMedia(REDUCED_MOTION);
-  media.addEventListener('change', change);
-  return () => media.removeEventListener('change', change);
-}
-
-function prefersReducedMotion() {
-  return window.matchMedia(REDUCED_MOTION).matches;
-}
 
 export default function RedeemPromoCarousel({ popupReady, className }: { popupReady: boolean; className: string }) {
   const [campaigns, setCampaigns] = useState<RedeemPromo[]>([]);
-  const [featured, setFeatured] = useState<FeaturedRedeemPromo | null>(null);
+  const [featured, setFeatured] = useState<FeaturedRedeemPromo[]>([]);
+  const [dismissed, setDismissed] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -38,7 +29,7 @@ export default function RedeemPromoCarousel({ popupReady, className }: { popupRe
         if (controller.signal.aborted || !Array.isArray(data.campaigns)) return;
 
         setCampaigns(data.campaigns);
-        if (data.campaign) setFeatured(previous => previous ?? data.campaign);
+        setFeatured(Array.isArray(data.featured_campaigns) ? data.featured_campaigns : (data.campaign ? [data.campaign] : []));
       } catch {
         // Keep the last list on a temporary network error. Its expiry timers still apply.
       } finally {
@@ -67,9 +58,14 @@ export default function RedeemPromoCarousel({ popupReady, className }: { popupRe
     return () => window.clearTimeout(timer);
   }, [campaigns]);
 
+  const activeIds = new Set(campaigns.map(campaign => campaign.id));
+  const popupOffers = featured.filter(offer => activeIds.has(offer.id));
+
   return (
     <>
-      {popupReady && featured && campaigns.some(campaign => campaign.id === featured.id) && <PromoPopup campaign={featured} />}
+      {popupReady && !dismissed && popupOffers.length > 0 && (
+        <PromoPopup campaigns={popupOffers} onDismiss={() => setDismissed(true)} />
+      )}
       {campaigns.length > 0 && <Carousel campaigns={campaigns} className={className} />}
     </>
   );
@@ -77,25 +73,12 @@ export default function RedeemPromoCarousel({ popupReady, className }: { popupRe
 
 function Carousel({ campaigns, className }: { campaigns: RedeemPromo[]; className: string }) {
   const { t, formatPrice } = useLocale();
-  const reducedMotion = useSyncExternalStore(subscribeToMotionPreference, prefersReducedMotion, () => false);
-  const [index, setIndex] = useState(0);
-  const [hovered, setHovered] = useState(false);
-  const [paused, setPaused] = useState(false);
   const [copiedCode, setCopiedCode] = useState('');
   const [copyError, setCopyError] = useState(false);
   const count = campaigns.length;
-  const position = index % count;
+  const { position, rotating, paused, reducedMotion, move, togglePause, interactionProps } = usePromoRotation(count);
   const campaign = campaigns[position];
-  const rotating = count > 1 && !reducedMotion && !paused && !hovered;
   const copied = campaign.code === copiedCode;
-
-  useEffect(() => {
-    if (!rotating) return;
-    const timer = window.setInterval(() => {
-      if (!document.hidden) setIndex(current => (current + 1) % count);
-    }, 3_000);
-    return () => window.clearInterval(timer);
-  }, [count, rotating]);
 
   useEffect(() => {
     if (!copiedCode && !copyError) return;
@@ -126,9 +109,7 @@ function Carousel({ campaigns, className }: { campaigns: RedeemPromo[]; classNam
     <section
       className={`${styles.carousel} ${className}`}
       aria-label={t('redeem_promos')}
-      onPointerEnter={event => { if (event.pointerType === 'mouse') setHovered(true); }}
-      onPointerLeave={() => setHovered(false)}
-      onFocusCapture={event => { if (event.target.matches(':focus-visible')) setPaused(true); }}
+      {...interactionProps}
     >
       <span className={styles.icon}><FiTag aria-hidden="true" /></span>
       <div className={styles.message} aria-live={rotating ? 'off' : 'polite'}>
@@ -150,15 +131,15 @@ function Carousel({ campaigns, className }: { campaigns: RedeemPromo[]; classNam
         </button>
         {count > 1 && (
           <div className={styles.controls}>
-            <button type="button" aria-label={t('redeem_previous')} onClick={() => setIndex((position + count - 1) % count)}>
+            <button type="button" aria-label={t('redeem_previous')} onClick={() => move(-1)}>
               <FiChevronLeft aria-hidden="true" />
             </button>
             <span className={styles.position}>{position + 1}/{count}</span>
-            <button type="button" aria-label={t('redeem_next')} onClick={() => setIndex((position + 1) % count)}>
+            <button type="button" aria-label={t('redeem_next')} onClick={() => move(1)}>
               <FiChevronRight aria-hidden="true" />
             </button>
             {!reducedMotion && (
-              <button type="button" aria-label={t(paused ? 'redeem_play' : 'redeem_pause')} onClick={() => setPaused(value => !value)}>
+              <button type="button" aria-label={t(paused ? 'redeem_play' : 'redeem_pause')} onClick={togglePause}>
                 {paused ? <FiPlay aria-hidden="true" /> : <FiPause aria-hidden="true" />}
               </button>
             )}

@@ -1,30 +1,50 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { FiChevronLeft, FiChevronRight, FiPause, FiPlay } from 'react-icons/fi';
 import { useLocale } from '@/lib/locale-context';
 import type { FeaturedRedeemPromo } from '@/lib/public-redeem-promos';
+import { usePromoRotation } from '@/lib/usePromoRotation';
 import styles from './PromoPopup.module.css';
 
-export default function PromoPopup({ campaign }: { campaign: FeaturedRedeemPromo }) {
+export default function PromoPopup({ campaigns, onDismiss }: { campaigns: FeaturedRedeemPromo[]; onDismiss: () => void }) {
   const { t, formatPrice } = useLocale();
   const [visible, setVisible] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [copiedCode, setCopiedCode] = useState('');
+  const [copyError, setCopyError] = useState(false);
   const [closing, setClosing] = useState(false);
+  const count = campaigns.length;
+  const { position, rotating, paused, reducedMotion, move, togglePause, interactionProps } = usePromoRotation(count, visible && !closing);
+  const campaign = campaigns[position];
+  const copied = campaign?.code === copiedCode;
 
   useEffect(() => {
     const showTimer = setTimeout(() => setVisible(true), 500);
     return () => clearTimeout(showTimer);
   }, []);
 
-  function handleClose() {
-    setClosing(true);
-    setTimeout(() => setVisible(false), 400);
-  }
+  useEffect(() => {
+    if (!closing) return;
+    const timer = setTimeout(onDismiss, 400);
+    return () => clearTimeout(timer);
+  }, [closing, onDismiss]);
 
-  function handleCopy() {
-    navigator.clipboard.writeText(campaign.code);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  useEffect(() => {
+    if (!copiedCode) return;
+    const timer = setTimeout(() => setCopiedCode(''), 2000);
+    return () => clearTimeout(timer);
+  }, [copiedCode]);
+
+  if (!visible || !campaign) return null;
+
+  async function handleCopy() {
+    try {
+      await navigator.clipboard.writeText(campaign.code);
+      setCopiedCode(campaign.code);
+      setCopyError(false);
+    } catch {
+      setCopyError(true);
+    }
   }
 
   function getRemainingDays(): string {
@@ -36,14 +56,12 @@ export default function PromoPopup({ campaign }: { campaign: FeaturedRedeemPromo
     return `${diff} ${t('promo_ends')}`;
   }
 
-  if (!visible) return null;
-
   return (
     <>
       {/* Backdrop */}
       <div
         className={styles.backdrop}
-        onClick={handleClose}
+        onClick={() => setClosing(true)}
         style={{
           position: 'fixed',
           inset: 0,
@@ -70,7 +88,10 @@ export default function PromoPopup({ campaign }: { campaign: FeaturedRedeemPromo
         }}
       >
         {/* The Ticket Card */}
-        <div className={styles.card} role="dialog" aria-modal="true" aria-labelledby="featured-promo-title" style={{
+        <div className={styles.card} role="dialog" aria-modal="true" aria-labelledby="featured-promo-title"
+          {...interactionProps}
+          onKeyDown={event => { if (event.key === 'Escape') setClosing(true); }}
+          style={{
           background: '#ffffff',
           borderRadius: '20px',
           overflow: 'hidden',
@@ -84,7 +105,7 @@ export default function PromoPopup({ campaign }: { campaign: FeaturedRedeemPromo
             type="button"
             className={styles.close}
             aria-label="Tutup promo"
-            onClick={handleClose}
+            onClick={() => setClosing(true)}
             style={{
               position: 'absolute',
               top: '12px',
@@ -131,6 +152,7 @@ export default function PromoPopup({ campaign }: { campaign: FeaturedRedeemPromo
               id="featured-promo-title"
               className="promo-code-display"
               title={campaign.code}
+              aria-live={rotating ? 'off' : 'polite'}
               style={{
               fontSize: 'clamp(1rem, 5.5vw, 2.2rem)',
               fontWeight: 900,
@@ -159,6 +181,22 @@ export default function PromoPopup({ campaign }: { campaign: FeaturedRedeemPromo
             }}>
               ⏳ {getRemainingDays()}
             </div>
+            {count > 1 && (
+              <div className={styles.promoPager} role="group" aria-label={t('redeem_promos')}>
+                {!reducedMotion && (
+                  <button type="button" aria-label={t(paused ? 'redeem_play' : 'redeem_pause')} onClick={togglePause}>
+                    {paused ? <FiPlay aria-hidden="true" /> : <FiPause aria-hidden="true" />}
+                  </button>
+                )}
+                <button type="button" aria-label={t('redeem_previous')} onClick={() => move(-1)}>
+                  <FiChevronLeft aria-hidden="true" />
+                </button>
+                <span>{position + 1} / {count}</span>
+                <button type="button" aria-label={t('redeem_next')} onClick={() => move(1)}>
+                  <FiChevronRight aria-hidden="true" />
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Perforated Divider */}
@@ -332,13 +370,13 @@ export default function PromoPopup({ campaign }: { campaign: FeaturedRedeemPromo
               )}
             </button>
 
-            <p style={{
+            <p role={copyError ? 'status' : undefined} style={{
               fontSize: '0.7rem',
-              color: '#aaa',
+              color: copyError ? '#a12a24' : '#777',
               marginTop: '12px',
               marginBottom: 0,
             }}>
-              {t('promo_instruction')}
+              {t(copyError ? 'redeem_copy_error' : 'promo_instruction')}
             </p>
           </div>
         </div>

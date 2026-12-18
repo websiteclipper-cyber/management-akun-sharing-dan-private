@@ -35,6 +35,40 @@
   background: linear-gradient(145deg, #10233f, #175cd3) !important;
 }
 
+.promoPager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  margin-top: 12px;
+  color: #fff;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.promoPager button {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  padding: 0;
+  border: 1px solid rgb(255 255 255 / 30%);
+  border-radius: 8px;
+  background: rgb(255 255 255 / 12%);
+  color: #fff;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.promoPager button:hover {
+  background: rgb(255 255 255 / 25%);
+}
+
+.promoPager button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
 .content {
   background: #fff !important;
 }
