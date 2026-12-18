@@ -3,30 +3,14 @@
 import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '@/lib/supabase';
 import { adminInsert, adminUpdate, adminDelete, adminSelect } from '@/lib/adminApi';
+import { DEFAULT_DISCOUNT_BUYER_LIMIT } from '@/lib/discount-pricing';
+import type { DiscountCampaign } from '@/lib/types';
 
 interface Product {
   id: number;
   name: string;
   price: number;
   platform_name: string;
-}
-
-interface DiscountCampaign {
-  id: string;
-  code: string;
-  discount_type: 'fixed' | 'percentage';
-  discount_value: number;
-  min_quantity: number;
-  fixed_discount_mode: 'per_item' | 'per_order';
-  product_id: number | null;
-  max_uses: number | null;
-  current_uses: number;
-  valid_from: string;
-  valid_until: string;
-  is_active: boolean;
-  created_at: string;
-  updated_at: string;
-  product?: Product;
 }
 
 export default function AdminDiscountsPage() {
@@ -45,6 +29,7 @@ export default function AdminDiscountsPage() {
     fixed_discount_mode: 'per_item' as 'per_item' | 'per_order',
     product_id: null as number | null,
     max_uses: null as number | null,
+    max_uses_per_buyer: DEFAULT_DISCOUNT_BUYER_LIMIT as number | null,
     valid_from: '',
     valid_until: '',
     is_active: true,
@@ -91,6 +76,7 @@ export default function AdminDiscountsPage() {
       fixed_discount_mode: 'per_item',
       product_id: null,
       max_uses: null,
+      max_uses_per_buyer: DEFAULT_DISCOUNT_BUYER_LIMIT,
       valid_from: new Date().toISOString().slice(0, 16),
       valid_until: new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 16),
       is_active: true,
@@ -111,6 +97,10 @@ export default function AdminDiscountsPage() {
     if (form.discount_value <= 0) { alert('Nilai diskon harus lebih dari 0'); return; }
     if (form.discount_type === 'percentage' && form.discount_value > 100) { alert('Persentase diskon maksimal 100%'); return; }
     if (form.min_quantity < 1 || form.min_quantity > 10) { alert('Minimal pembelian harus antara 1 sampai 10 item'); return; }
+    if (form.max_uses_per_buyer !== null && (!Number.isInteger(form.max_uses_per_buyer) || form.max_uses_per_buyer < 1 || form.max_uses_per_buyer > 2_147_483_647)) {
+      alert('Isi batas per buyer dengan bilangan bulat positif atau kosongkan untuk tanpa batas.');
+      return;
+    }
 
     const payload = {
       code: form.code.toUpperCase().trim(),
@@ -120,6 +110,7 @@ export default function AdminDiscountsPage() {
       fixed_discount_mode: form.fixed_discount_mode,
       product_id: form.product_id || null,
       max_uses: form.max_uses || null,
+      max_uses_per_buyer: form.max_uses_per_buyer,
       valid_from: new Date(form.valid_from).toISOString(),
       valid_until: new Date(form.valid_until).toISOString(),
       is_active: form.is_active,
@@ -153,6 +144,7 @@ export default function AdminDiscountsPage() {
       fixed_discount_mode: campaign.fixed_discount_mode || 'per_item',
       product_id: campaign.product_id,
       max_uses: campaign.max_uses,
+      max_uses_per_buyer: campaign.max_uses_per_buyer === undefined ? DEFAULT_DISCOUNT_BUYER_LIMIT : campaign.max_uses_per_buyer,
       valid_from: campaign.valid_from.slice(0, 16),
       valid_until: campaign.valid_until.slice(0, 16),
       is_active: campaign.is_active,
@@ -360,7 +352,7 @@ export default function AdminDiscountsPage() {
                 </p>
               </div>
               <div className="form-group" style={{ flex: 1 }}>
-                <label className="form-label">Kuota Penggunaan</label>
+                <label className="form-label">Kuota Total Promo</label>
                 <input
                   type="number"
                   className="form-input"
@@ -371,6 +363,22 @@ export default function AdminDiscountsPage() {
                 />
                 <p style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: '4px' }}>
                   Kosongkan untuk tanpa batas
+                </p>
+              </div>
+              <div className="form-group" style={{ flex: 1 }}>
+                <label className="form-label" htmlFor="discount-max-uses-per-buyer">Batas Pemakaian per Buyer</label>
+                <input
+                  id="discount-max-uses-per-buyer"
+                  type="number"
+                  className="form-input"
+                  min={1}
+                  max={2_147_483_647}
+                  placeholder="Tanpa batas"
+                  value={form.max_uses_per_buyer ?? ''}
+                  onChange={e => setForm({ ...form, max_uses_per_buyer: e.target.value ? e.target.valueAsNumber : null })}
+                />
+                <p style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: '4px' }}>
+                  Kosongkan untuk mengizinkan pemakaian ulang tanpa batas per akun.
                 </p>
               </div>
             </div>
@@ -562,10 +570,13 @@ export default function AdminDiscountsPage() {
                 {/* Usage */}
                 <div style={{ textAlign: 'center', minWidth: '100px' }}>
                   <div style={{ fontSize: '0.65rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)', letterSpacing: '0.5px', marginBottom: '4px' }}>
-                    Penggunaan
+                    Pemakaian Total
                   </div>
                   <div style={{ fontWeight: 800, fontSize: '1.2rem', color: 'var(--text-primary)' }}>
                     {campaign.current_uses}{campaign.max_uses !== null ? ` / ${campaign.max_uses}` : ''}
+                  </div>
+                  <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '4px' }}>
+                    {campaign.max_uses_per_buyer === null ? 'Tanpa batas per buyer' : `Maks. ${campaign.max_uses_per_buyer ?? DEFAULT_DISCOUNT_BUYER_LIMIT} kali per buyer`}
                   </div>
                   {usagePercent !== null && (
                     <div style={{ marginTop: '6px', width: '100%' }}>

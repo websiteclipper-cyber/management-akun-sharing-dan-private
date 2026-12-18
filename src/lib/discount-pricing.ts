@@ -16,6 +16,13 @@ export interface DiscountCalculation {
 }
 
 export const MAX_ORDER_QUANTITY = 10;
+export const DEFAULT_DISCOUNT_BUYER_LIMIT = 1;
+
+export function getDiscountBuyerLimitMessage(limit: number): string {
+  return limit === 1
+    ? 'Kamu sudah pernah menggunakan kode diskon ini'
+    : `Kode diskon ini sudah dipakai ${limit} kali di akun kamu`;
+}
 
 export function normalizeOrderQuantity(value: unknown): number {
   return Math.min(MAX_ORDER_QUANTITY, Math.max(1, Math.floor(Number(value) || 1)));

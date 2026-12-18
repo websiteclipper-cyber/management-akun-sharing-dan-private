@@ -252,6 +252,7 @@ export interface DiscountCampaign {
   fixed_discount_mode: FixedDiscountMode;
   product_id: number | null;
   max_uses: number | null;
+  max_uses_per_buyer: number | null;
   current_uses: number;
   valid_from: string;
   valid_until: string;

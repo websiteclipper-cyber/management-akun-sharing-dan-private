@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getBuyerFromRequest } from '@/lib/auth';
 import {
   calculateCampaignDiscount,
+  DEFAULT_DISCOUNT_BUYER_LIMIT,
+  getDiscountBuyerLimitMessage,
   getMinimumQuantity,
   normalizeOrderQuantity,
 } from '@/lib/discount-pricing';
@@ -47,24 +49,38 @@ export async function POST(request: NextRequest) {
       }, { status: 400 });
     }
 
+    const { data: pendingOrder, error: pendingError } = await supabase
+      .from('orders')
+      .select('order_number')
+      .eq('buyer_id', authenticatedBuyer.id)
+      .eq('discount_campaign_id', campaign.id)
+      .eq('payment_status', 'pending_payment')
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (pendingError) throw pendingError;
+    if (pendingOrder) {
+      return NextResponse.json({ error: `Kode ini sedang dipakai pada pesanan ${pendingOrder.order_number}` }, { status: 400 });
+    }
+
     if (campaign.max_uses !== null && Number(campaign.current_uses) >= Number(campaign.max_uses)) {
       return NextResponse.json({ error: 'Kuota kode diskon sudah habis' }, { status: 400 });
     }
 
-    const { data: existingOrder } = await supabase
-      .from('orders')
-      .select('id, order_number, payment_status')
-      .eq('buyer_id', authenticatedBuyer.id)
-      .eq('discount_campaign_id', campaign.id)
-      .in('payment_status', ['paid', 'pending_payment'])
-      .limit(1)
-      .maybeSingle();
+    const buyerLimit = campaign.max_uses_per_buyer === undefined ? DEFAULT_DISCOUNT_BUYER_LIMIT : campaign.max_uses_per_buyer;
+    if (buyerLimit !== null) {
+      const { count: paidUses, error: usageError } = await supabase
+        .from('orders')
+        .select('id', { count: 'exact', head: true })
+        .eq('buyer_id', authenticatedBuyer.id)
+        .eq('discount_campaign_id', campaign.id)
+        .eq('payment_status', 'paid');
 
-    if (existingOrder) {
-      const message = existingOrder.payment_status === 'pending_payment'
-        ? `Kode ini sedang dipakai pada pesanan ${existingOrder.order_number}`
-        : 'Kamu sudah pernah menggunakan kode diskon ini';
-      return NextResponse.json({ error: message }, { status: 400 });
+      if (usageError || paidUses === null) throw usageError || new Error('Could not count promo uses');
+      if (paidUses >= buyerLimit) {
+        return NextResponse.json({ error: getDiscountBuyerLimitMessage(buyerLimit) }, { status: 400 });
+      }
     }
 
     const { data: product } = await supabase
